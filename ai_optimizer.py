@@ -19,10 +19,10 @@ class BudgetFunctionSimulator:
     def __init__(self, data_frames=None, data_file="SGR_data.xlsx"):
         self.hospital_groups = {
             '병원(계)': ['상급종합', '종합병원', '병원', '요양병원'],
-            '의원': ['의원'],
+            '의원(계)': ['의원'],
             '치과(계)': ['치과병원', '치과의원'],
             '한방(계)': ['한방병원', '한의원'],
-            '약국': ['약국']
+            '약국(계)': ['약국']
         }
         self.group_to_subtypes = self.hospital_groups.copy()
         self.group_to_subtypes['전체'] = [item for sublist in self.hospital_groups.values() for item in sublist]
@@ -64,10 +64,10 @@ class BudgetFunctionSimulator:
         
         mapping = {
             '병원(계)': ('환산지수_병원', '인상율_병원'),
-            '의원': ('환산지수_의원', '인상율_의원'),
+            '의원(계)': ('환산지수_의원', '인상율_의원'),
             '치과(계)': ('환산지수_치과', '인상율_치과'),
             '한방(계)': ('환산지수_한방', '인상율_한방'),
-            '약국': ('환산지수_약국', '인상율_약국'),
+            '약국(계)': ('환산지수_약국', '인상율_약국'),
             '전체': ('환산지수_전체', '인상율_전체')
         }
         
@@ -203,7 +203,7 @@ class ConstraintOptimizer:
     
     def __init__(self, simulator):
         self.sim = simulator
-        self.types = ['병원(계)', '의원', '치과(계)', '한방(계)', '약국']
+        self.types = ['병원(계)', '의원(계)', '치과(계)', '한방(계)', '약국(계)']
         
     def optimize(self, year, sgr_results, k, j, target_budget=13480):
         # x0: 초기값 (SGR 결과)
@@ -271,6 +271,27 @@ class AIOptimizationEngine:
         
         optimized_rates = self.optimizer.optimize(target_year, sgr_results, k, j, target_budget)
         
+        # --- EXPANSION LOGIC: Map group results back to individual types ---
+        expanded_optimized = {}
+        expanded_sgr = {}
+        
+        for group, subtypes in self.simulator.hospital_groups.items():
+            g_rate = optimized_rates.get(group, 0)
+            g_sgr = sgr_results.get(group, 0)
+            
+            # 1. Fill Group Entry
+            expanded_optimized[group] = g_rate
+            expanded_sgr[group] = g_sgr
+            
+            # 2. Fill Member Entries
+            for st in subtypes:
+                expanded_optimized[st] = g_rate
+                expanded_sgr[st] = g_sgr
+        
+        # Include '전체'
+        expanded_optimized['전체'] = np.mean(list(optimized_rates.values()))
+        expanded_sgr['전체'] = np.mean(list(sgr_results.values()))
+        
         # 순위 정보 및 제약 만족 여부 계산 (Frontend 요구사항)
         sgr_ranks = sorted(sgr_results.keys(), key=lambda x: sgr_results[x], reverse=True)
         
@@ -283,8 +304,8 @@ class AIOptimizationEngine:
             'std_error': float(best_params['std_error']),
             'year_errors': best_params['year_errors'],
             'verification_history': best_params['verification_history'],
-            'optimized_rates': optimized_rates,
-            'sgr_input': sgr_results,
+            'optimized_rates': expanded_optimized,
+            'sgr_input': expanded_sgr,
             'target_budget': float(target_budget),
             'sgr_ranks': sgr_ranks,
             'constraints_satisfied': True,

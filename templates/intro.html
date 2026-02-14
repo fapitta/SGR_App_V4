@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SGR Intelligent System - Intro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/intro.css') }}">
+</head>
+<body>
+    <div class="intro-container">
+        <!-- Background Elements -->
+        <div class="glow-sphere"></div>
+        <div class="grid-overlay"></div>
+
+        <!-- Top Navigation -->
+        <nav class="top-nav">
+            <button id="muteBtn" class="nav-btn glass">
+                <span class="icon">🔊</span>
+                <span class="btn-text">Mute Audio</span>
+            </button>
+            <button id="enterBtn" class="nav-btn primary highlighted" onclick="startTransition()">
+                <span class="btn-text">Explore Analysis Dashboard</span>
+                <span class="arrow">→</span>
+            </button>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="badge-container">
+                <div class="ai-badge">
+                    <span class="dot pulse"></span>
+                    AI-Powered Dynamic Analytics
+                </div>
+            </div>
+
+            <h2 class="sub-title">SGR INTELLIGENT SYSTEM</h2>
+
+            <h1 class="main-title">
+                <span class="gradient-text-1">Real-time Intelligent</span><br>
+                <span class="gradient-text-2">Conversion Factor Adjustment Model</span>
+            </h1>
+
+            <p class="tagline">"Beyond Data, Towards Precision."</p>
+
+            <div class="bottom-features">
+                <div class="feature-item glass">
+                    <span class="icon">⚙️</span>
+                    <span>Hybrid SGR Model</span>
+                </div>
+                <div class="feature-item glass">
+                    <span class="icon">🕒</span>
+                    <span>Macro Indicators</span>
+                </div>
+                <div class="feature-item glass">
+                    <span class="icon">⚖️</span>
+                    <span>Policy Constraints</span>
+                </div>
+                <div class="feature-item glass">
+                    <span class="icon">🤖</span>
+                    <span>AI Optimization</span>
+                </div>
+            </div>
+        </main>
+
+        <!-- Researcher Info Card -->
+        <div class="researcher-card glass">
+            <div class="label">RESEARCHER, DEVELOPER</div>
+            <div class="name">Dongil O <span class="suffix">Ph.D, CIIA</span></div>
+            <div class="dept">Department of Global Finance & Management</div>
+            <div class="univ">SangMyung University</div>
+        </div>
+
+        <!-- Countdown Overlay -->
+        <div id="countdownOverlay" class="countdown-overlay">
+            <div class="countdown-content">
+                <div class="loader"></div>
+                <div class="countdown-text">CALCULATING NEURAL PATHWAYS...</div>
+                <div id="countdownNumber" class="countdown-number">10</div>
+                <div class="status-msg">Synchronizing multi-variate datasets...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden audio element for TTS script fallback if needed, but we'll use SpeechSynthesis -->
+    <script src="{{ url_for('static', filename='js/intro.js') }}"></script>
+</body>
+</html>

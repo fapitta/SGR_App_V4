@@ -104,6 +104,8 @@ class DataProcessor:
                     'df_num': self._load_sheet_from_xls(xls, 'num', filter_years=True),
                     'df_contract': self._load_sheet_from_xls(xls, 'contract', filter_years=True),
                     'df_finance': self._load_sheet_from_xls(xls, 'finance', filter_years=True),
+                    'df_num_doc': self._load_sheet_from_xls(xls, 'num_doc', filter_years=True),
+                    'df_visitdays_total': self._load_sheet_from_xls(xls, 'visitdays_total', filter_years=True),
                     'df_rate_py': self._load_sheet_from_xls(xls, 'rate_py', filter_years=True) if 'rate_py' in xls.sheet_names else self._load_sheet_from_xls(xls, 'Sheet1', filter_years=True)
                 }
             
@@ -283,6 +285,32 @@ class DataProcessor:
                             sheet_name = 'cf_t'
                             col_name = field[3:]
 
+                        # Institution Count
+                        elif field.startswith('INST_COUNT_'):
+                            sheet_name = 'num'
+                            parts = field.split('_')
+                            if len(parts) >= 3:
+                                col_name = parts[2]
+                        
+                        # NHI Finance
+                        elif field.startswith('FINANCE_'):
+                            sheet_name = 'finance'
+                            col_name = field.replace('FINANCE_', '')
+
+                        # Doctor Count
+                        elif field.startswith('NUM_DOC_'):
+                            sheet_name = 'num_doc'
+                            parts = field.split('_')
+                            if len(parts) >= 3:
+                                col_name = parts[2]
+
+                        # Visit Days
+                        elif field.startswith('VISITDAYS_'):
+                            sheet_name = 'visitdays_total'
+                            parts = field.split('_')
+                            if len(parts) >= 2:
+                                col_name = parts[1]
+
                     # --- EXECUTE UPDATE ---
                     if sheet_name and sheet_name in wb.sheetnames:
                         ws = wb[sheet_name]
@@ -320,12 +348,13 @@ class DataProcessor:
             wb.save(target_path)
             print(f"[SUCCESS] Saved {updates_count} changes to {target_path}.")
             
-            # Only reload data and return special msg if final save
+            # [USER FIX] Always sync in-memory data to ensure all tabs (AI, Raw View) see simulation changes
+            self.raw_data = self._apply_overrides(self.raw_data, overrides)
+            
             if mode == 'final':
-                self.reload_data()
                 return True, f"{updates_count}개 항목 원본 업데이트 성공"
             else:
-                return True, f"임시 파일 저장 성공: {os.path.basename(target_path)}"
+                return True, f"임시 시뮬레이션 데이터 반영 성공"
 
         except Exception as e:
             print(f"[ERROR] Save to Excel failed: {e}")
@@ -684,6 +713,36 @@ class CalculationEngine:
                     actual_field = field[3:]
                     if year in new_data['df_sgr_reval'].index:
                         new_data['df_sgr_reval'].loc[year, actual_field] = float(value)
+
+                # Institution Count (df_num)
+                elif field == 'INST_COUNT' or field.startswith('INST_COUNT_'):
+                    parts = field.split('_')
+                    if len(parts) >= 3:
+                        htype = parts[2]
+                        if year in new_data['df_num'].index and htype in new_data['df_num'].columns:
+                            new_data['df_num'].loc[year, htype] = float(value)
+                
+                # NHI Finance (df_finance)
+                elif field.startswith('FINANCE_'):
+                    f_field = field.replace('FINANCE_', '')
+                    if year in new_data['df_finance'].index and f_field in new_data['df_finance'].columns:
+                        new_data['df_finance'].loc[year, f_field] = float(value)
+                
+                # Doctor Count (df_num_doc)
+                elif field.startswith('NUM_DOC_'):
+                    parts = field.split('_')
+                    if len(parts) >= 3:
+                        htype = parts[2]
+                        if year in new_data['df_num_doc'].index and htype in new_data['df_num_doc'].columns:
+                            new_data['df_num_doc'].loc[year, htype] = float(value)
+                
+                # Visit Days (df_visitdays_total)
+                elif field.startswith('VISITDAYS_'):
+                    parts = field.split('_')
+                    if len(parts) >= 2:
+                        htype = parts[1]
+                        if year in new_data['df_visitdays_total'].index and htype in new_data['df_visitdays_total'].columns:
+                            new_data['df_visitdays_total'].loc[year, htype] = float(value)
 
             except Exception as e:
                 print(f"Override error for {key}: {e}")
@@ -1496,28 +1555,20 @@ def index():
     selected_model = request.args.get('model', 'SGR_S2')
     tab = request.args.get('tab', 'dashboard')
     
-    if tab == 'dashboard':
-        # 대시보드 탭: 캐시된 분석 결과가 있으면 사용, 없으면 분석 실행
-        global _cached_analysis
-        if _cached_analysis is None:
-            # 최초 로딩 시 분석 실행 (이후에는 캐시 사용)
-            print("[INFO] 대시보드 최초 로딩 - 분석 실행 중...")
-            _cached_analysis = get_cached_analysis()
-            print("[SUCCESS] 대시보드 분석 완료!")
-        
-        analysis_data = _cached_analysis.copy()
-    else:
-        # 입력 탭: 원시 데이터만 필요 (빠른 로딩)
-        analysis_data = {
-            'history': {'years': list(range(2014, 2029))},
-            'components': {},
-            'bulk_sgr': {},
-            'groups': ['상급종합', '종합병원', '병원', '요양병원', '의원', '치과병원', '치과의원', '한방병원', '한의원', '약국', '병원(계)', '의원(계)', '치과(계)', '한방(계)', '약국(계)', '전체'],
-            'scenarios': ['평균', '최대', '최소', '중위수'],
-            'model_name_map': {
-                'SGR_S1': 'S1', 'SGR_S2': 'S2', 'MACRO_GDP': 'GDP', 'MACRO_MEI': 'MEI', 'MACRO_LINK': 'Link'
-            }
-        }
+    global _cached_analysis
+    if _cached_analysis is None:
+        # 최초 로딩 시 분석 실행 (어느 탭으로 들어오든 분석이 필요함)
+        print("[INFO] 애플리케이션 접속 - 분석 실행 중...")
+        _cached_analysis = get_cached_analysis()
+        print("[SUCCESS] 분석 데이터 준비 완료!")
+    
+    # 캐시된 분석 결과가 있으면 항상 기본으로 사용 (데이터 누락 방지)
+    analysis_data = _cached_analysis.copy()
+    
+    # 탭별 특이사항 처리 (필요한 경우)
+    if tab != 'dashboard':
+        # 입력 탭 등에서도 history나 groups는 이미 analysis_data에 포함되어 있음
+        pass
     
     analysis_data['selected_model'] = selected_model
     analysis_data = sanitize_data(analysis_data)
@@ -1526,29 +1577,38 @@ def index():
 
 @app.route('/simulate', methods=['POST'])
 def simulate():
-    overrides = request.json
-    engine = CalculationEngine(processor.raw_data, overrides)
-    history, components, bulk_sgr = engine.run_full_analysis()
-    
-    # Dynamic Scenario List
-    scenarios_list = list(components['mei_raw'][2025].keys()) if 2025 in components['mei_raw'] else []
-    if not scenarios_list:
-        scenarios_list = ['평균', '최대', '최소', '중위수']
+    try:
+        overrides = request.json
+        engine = CalculationEngine(processor.raw_data, overrides)
+        history, components, bulk_sgr = engine.run_full_analysis()
+        
+        # Dynamic Scenario List
+        scenarios_list = list(components['mei_raw'][2025].keys()) if 2025 in components['mei_raw'] else []
+        if not scenarios_list:
+            scenarios_list = ['평균', '최대', '최소', '중위수']
 
-    response_data = {
-        'success': True,
-        'analysis_data': {
-            'history': history,
-            'components': components,
-            'bulk_sgr': bulk_sgr,
-            'groups': engine.HOSPITAL_TYPES + ['병원(계)', '의원(계)', '치과(계)', '한방(계)', '약국(계)', '전체'],
-            'scenarios': scenarios_list,
-            'model_name_map': {
-                'SGR_S1': 'S1', 'SGR_S2': 'S2', 'MACRO_GDP': 'GDP', 'MACRO_MEI': 'MEI', 'MACRO_LINK': 'Link'
+        response_data = {
+            'success': True,
+            'analysis_data': {
+                'history': history,
+                'components': components,
+                'bulk_sgr': bulk_sgr,
+                'groups': engine.HOSPITAL_TYPES + ['병원(계)', '의원(계)', '치과(계)', '한방(계)', '약국(계)', '전체'],
+                'scenarios': scenarios_list,
+                'model_name_map': {
+                    'SGR_S1': 'S1', 'SGR_S2': 'S2', 'MACRO_GDP': 'GDP', 'MACRO_MEI': 'MEI', 'MACRO_LINK': 'Link'
+                }
             }
         }
-    }
-    return jsonify(sanitize_data(response_data))
+        return jsonify(sanitize_data(response_data))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False, 
+            'error': f"시뮬레이션 산출 중 오류가 발생했습니다: {str(e)}",
+            'detail': traceback.format_exc()
+        }), 500
 
 @app.route('/run_analysis', methods=['POST'])
 def run_analysis():
@@ -1976,7 +2036,9 @@ def get_excel_raw_data():
             '기관수': 'df_num',
             '수가계약결과': 'df_contract',
             '건보_재정통계': 'df_finance',
-            '급여율': 'df_rate_py'
+            '급여율': 'df_rate_py',
+            '의사수': 'df_num_doc',
+            '내원일수': 'df_visitdays_total'
         }
         
         results = {}
@@ -2132,4 +2194,5 @@ def api_ai_full_report():
 
 
 if __name__ == '__main__':
+    # Force reload 2026-02-13
     app.run(debug=True, host='0.0.0.0', port=5000, use_reloader=True)
