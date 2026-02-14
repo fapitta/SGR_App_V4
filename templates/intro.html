@@ -1,12 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SGR Intelligent System - Intro</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/intro.css') }}">
 </head>
+
 <body>
     <div class="intro-container">
         <!-- Background Elements -->
@@ -16,8 +20,8 @@
         <!-- Top Navigation -->
         <nav class="top-nav">
             <button id="muteBtn" class="nav-btn glass">
-                <span class="icon">🔊</span>
-                <span class="btn-text">Mute Audio</span>
+                <span class="icon">🎙️</span>
+                <span class="btn-text">Broadcasting (Live Voice)</span>
             </button>
             <button id="enterBtn" class="nav-btn primary highlighted" onclick="startTransition()">
                 <span class="btn-text">Explore Analysis Dashboard</span>
@@ -37,8 +41,18 @@
             <h2 class="sub-title">SGR INTELLIGENT SYSTEM</h2>
 
             <h1 class="main-title">
-                <span class="gradient-text-1">Real-time Intelligent</span><br>
-                <span class="gradient-text-2">Conversion Factor Adjustment Model</span>
+                <span class="word-group row-1">
+                    <span class="word accent-1">Real-time</span>
+                    <span class="word accent-2">Intelligent</span>
+                </span><br>
+                <span class="word-group row-2">
+                    <span class="word accent-3">Conversion</span>
+                    <span class="word accent-4">Factor</span>
+                </span><br>
+                <span class="word-group row-3">
+                    <span class="word accent-5">Adjustment</span>
+                    <span class="word accent-6">Model</span>
+                </span>
             </h1>
 
             <p class="tagline">"Beyond Data, Towards Precision."</p>
@@ -85,4 +99,5 @@
     <!-- Hidden audio element for TTS script fallback if needed, but we'll use SpeechSynthesis -->
     <script src="{{ url_for('static', filename='js/intro.js') }}"></script>
 </body>
+
 </html>

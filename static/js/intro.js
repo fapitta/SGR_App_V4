@@ -23,25 +23,64 @@ We now invite you to experience the future of precision medical finance analytic
 let isMuted = false;
 let speechUtterance = null;
 
-// Initialize Speech
-function initSpeech() {
+// --- Robust Speech Engine ---
+const voicesLoaded = new Promise(resolve => {
     if ('speechSynthesis' in window) {
-        speechUtterance = new SpeechSynthesisUtterance(speechScript);
-        speechUtterance.rate = 1.0;
-        speechUtterance.pitch = 1.0;
-        
-        // Find a professional English voice if available
-        const voices = window.speechSynthesis.getVoices();
-        const preferredVoice = voices.find(v => v.name.includes("Google US English") || v.name.includes("Natural"));
-        if (preferredVoice) speechUtterance.voice = preferredVoice;
+        if (window.speechSynthesis.getVoices().length > 0) resolve();
+        else window.speechSynthesis.onvoiceschanged = () => resolve();
+    }
+});
 
-        // Auto-start is often blocked, so we start on first user interaction if needed
-        window.speechSynthesis.speak(speechUtterance);
+function speakText(text) {
+    if (!('speechSynthesis' in window)) return;
+
+    // Cancel any previous speech
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.1;
+
+    // Choose Female English Voice (More strict filtering)
+    const voices = window.speechSynthesis.getVoices();
+
+    // 1. Try to find explicitly named English female voices
+    let preferredVoice = voices.find(v =>
+        v.lang.startsWith("en") &&
+        (v.name.includes("Samantha") || v.name.includes("Microsoft Zira") || v.name.includes("Female") || v.name.includes("Jane") || v.name.includes("Google US English") || v.name.includes("Victoria"))
+    );
+
+    // 2. Fallback to any English voice if no specific female voice found
+    if (!preferredVoice) {
+        preferredVoice = voices.find(v => v.lang.startsWith("en"));
+    }
+
+    if (preferredVoice) {
+        utterance.voice = preferredVoice;
+        console.log("TTS Voice Selected: " + preferredVoice.name);
+    }
+
+    // CHROME BUG FIX: Prevent speech from stopping randomly
+    utterance.onpause = () => window.speechSynthesis.resume();
+
+    // Start speaking
+    window.speechSynthesis.speak(utterance);
+    console.log("Speech Started with voice:", preferredVoice ? preferredVoice.name : "Default");
+}
+
+// --- Event Handlers ---
+let speechStarted = false;
+
+function triggerAudio() {
+    if (!speechStarted && !isMuted) {
+        speechStarted = true;
+        voicesLoaded.then(() => speakText(speechScript));
     }
 }
 
 // Handle Mute Toggle
-document.getElementById('muteBtn').addEventListener('click', function() {
+document.getElementById('muteBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
     isMuted = !isMuted;
     const btn = this;
     const icon = btn.querySelector('.icon');
@@ -50,23 +89,31 @@ document.getElementById('muteBtn').addEventListener('click', function() {
     if (isMuted) {
         window.speechSynthesis.cancel();
         icon.textContent = '🔇';
-        text.textContent = 'Unmute Audio';
-        btn.classList.add('muted');
+        text.textContent = 'Audio Muted (Silent)';
+        btn.style.borderColor = '#ff4b5c';
+        btn.style.color = '#ff4b5c';
+        speechStarted = false; // Allow re-trigger if unmuted
     } else {
-        icon.textContent = '🔊';
-        text.textContent = 'Mute Audio';
-        btn.classList.remove('muted');
-        window.speechSynthesis.speak(speechUtterance);
+        icon.textContent = '🎙️';
+        text.textContent = 'Broadcasting (Live Voice)';
+        btn.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+        btn.style.color = 'white';
+        // Force immediate trigger
+        speechStarted = true;
+        voicesLoaded.then(() => speakText(speechScript));
     }
 });
+
+// Global Trigger (CRITICAL for Autoplay Policy)
+document.addEventListener('mousedown', triggerAudio);
+document.addEventListener('keydown', triggerAudio);
 
 // Transition Logic
 function startTransition() {
     const overlay = document.getElementById('countdownOverlay');
     const numberDisplay = document.getElementById('countdownNumber');
     overlay.classList.add('active');
-    
-    // Stop speech when exiting
+
     window.speechSynthesis.cancel();
 
     let count = 10;
@@ -74,50 +121,20 @@ function startTransition() {
         count--;
         if (count >= 0) {
             numberDisplay.textContent = count;
-            // Add a little flicker/glitch effect to the number
-            numberDisplay.style.opacity = 0.5;
-            setTimeout(() => numberDisplay.style.opacity = 1, 50);
         }
-
         if (count === 0) {
             clearInterval(interval);
-            // Seamless redirect to the main app
             window.location.href = '/app';
         }
     }, 1000);
 
-    // Dynamic status messages during countdown
-    const statusMessages = [
-        "Synthesizing multi-variate datasets...",
-        "Calibrating SGR components...",
-        "Optimizing neural network weights...",
-        "Executing AR(p) simulations...",
-        "Finalizing policy constraint matrices...",
-        "Preparing intelligent visualization..."
-    ];
-    
     const statusEl = document.querySelector('.status-msg');
+    const statusMessages = ["Synthesizing...", "Calibrating...", "Optimizing...", "Executing...", "Finalizing...", "Preparing..."];
     let msgIdx = 0;
-    const msgInterval = setInterval(() => {
-        if (count <= 0) {
-            clearInterval(msgInterval);
-            return;
-        }
-        statusEl.textContent = statusMessages[msgIdx % statusMessages.length];
-        msgIdx++;
+    setInterval(() => {
+        if (count > 0) statusEl.textContent = statusMessages[msgIdx++ % statusMessages.length];
     }, 1500);
 }
 
-// Start on Load
-window.onload = () => {
-    // Some browsers require interaction, so we also trigger on first click if needed
-    setTimeout(initSpeech, 1000);
-};
-
-// Handle voice loading browser quirk
-window.speechSynthesis.onvoiceschanged = () => {
-    // Re-assign voice if it matches after loading
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(v => v.name.includes("Google US English") || v.name.includes("Natural"));
-    if (preferredVoice && speechUtterance) speechUtterance.voice = preferredVoice;
-};
+// Pre-load voices immediately
+voicesLoaded.then(() => console.log("Voices initialized and ready."));
